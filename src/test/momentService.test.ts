@@ -1,67 +1,93 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { demoUsers } from "../data/demoData";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Moment } from "../types/moment";
 import {
   addComment,
   createMoment,
   loadMoments,
-  MOMENTS_STORAGE_KEY,
   removeComment,
   toggleLike
 } from "../services/momentService";
 
-describe("momentService", () => {
+const moments: Moment[] = [
+  {
+    id: "moment-1",
+    author: {
+      id: "user-lin",
+      name: "林小鹿",
+      avatar: "/uploads/avatar.png"
+    },
+    content: "后端返回的朋友圈",
+    images: ["/uploads/one.png"],
+    createdAt: "2026-06-08T02:29:45Z",
+    likes: ["小雨晴"],
+    comments: []
+  }
+];
+
+const okJson = (data: unknown) =>
+  Promise.resolve({
+    ok: true,
+    json: () => Promise.resolve(data)
+  } as Response);
+
+describe("momentService API client", () => {
   beforeEach(() => {
-    window.localStorage.clear();
+    vi.stubGlobal("fetch", vi.fn(() => okJson(moments)));
   });
 
-  it("loads seeded demo moments when local storage is empty", () => {
-    const moments = loadMoments();
-
-    expect(moments.length).toBeGreaterThanOrEqual(3);
-    expect(moments[0].author.name).toBe("林小鹿");
-    expect(window.localStorage.getItem(MOMENTS_STORAGE_KEY)).toBeTruthy();
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
-  it("creates a new moment at the top of the feed", () => {
-    const currentUser = demoUsers.current;
-    const moments = loadMoments();
+  it("loads moments from the backend API", async () => {
+    await expect(loadMoments()).resolves.toEqual(moments);
 
-    const updated = createMoment(moments, {
-      author: currentUser,
-      content: "今天开始学 React 朋友圈",
-      images: ["data:image/png;base64,abc"]
+    expect(fetch).toHaveBeenCalledWith("/api/moments");
+  });
+
+  it("creates a moment with multipart form data", async () => {
+    const file = new File(["hello"], "hello.png", { type: "image/png" });
+
+    await createMoment({
+      content: "Spring Boot 发朋友圈",
+      images: [file]
     });
 
-    expect(updated[0].content).toBe("今天开始学 React 朋友圈");
-    expect(updated[0].images).toEqual(["data:image/png;base64,abc"]);
-    expect(updated[0].likes).toEqual([]);
-    expect(updated[0].comments).toEqual([]);
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/moments",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.any(FormData)
+      })
+    );
+
+    const request = vi.mocked(fetch).mock.calls[0][1]!;
+    const body = request.body as FormData;
+    expect(body.get("content")).toBe("Spring Boot 发朋友圈");
+    expect(body.getAll("images")).toEqual([file]);
   });
 
-  it("toggles the current user's like without duplicating it", () => {
-    const moments = loadMoments();
-    const postId = moments[0].id;
+  it("toggles likes through the backend API", async () => {
+    await toggleLike("moment-1");
 
-    expect(moments[0].likes).toContain(demoUsers.current.name);
-
-    const unliked = toggleLike(moments, postId, demoUsers.current);
-    expect(unliked[0].likes).not.toContain(demoUsers.current.name);
-
-    const likedAgain = toggleLike(unliked, postId, demoUsers.current);
-    expect(likedAgain[0].likes).toContain(demoUsers.current.name);
+    expect(fetch).toHaveBeenCalledWith("/api/moments/moment-1/like", { method: "POST" });
   });
 
-  it("adds and removes comments for a post", () => {
-    const moments = loadMoments();
-    const postId = moments[0].id;
+  it("adds and removes comments through the backend API", async () => {
+    await addComment("moment-1", "照片很好看");
+    await removeComment("moment-1", "comment-1");
 
-    const withComment = addComment(moments, postId, demoUsers.current, "照片很好看");
-    const comment = withComment[0].comments.at(-1);
-
-    expect(comment?.author).toBe(demoUsers.current.name);
-    expect(comment?.content).toBe("照片很好看");
-
-    const removed = removeComment(withComment, postId, comment!.id, demoUsers.current);
-    expect(removed[0].comments.find((item) => item.id === comment!.id)).toBeUndefined();
+    expect(fetch).toHaveBeenNthCalledWith(
+      1,
+      "/api/moments/moment-1/comments",
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: "照片很好看" })
+      })
+    );
+    expect(fetch).toHaveBeenNthCalledWith(2, "/api/moments/moment-1/comments/comment-1", {
+      method: "DELETE"
+    });
   });
 });

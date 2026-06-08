@@ -4,7 +4,12 @@ import type { User } from "../types/moment";
 
 type MomentComposerProps = {
   currentUser: User;
-  onPublish: (content: string, images: string[]) => void;
+  onPublish: (content: string, images: File[]) => Promise<void>;
+};
+
+type SelectedImage = {
+  file: File;
+  previewUrl: string;
 };
 
 const readFileAsDataUrl = (file: File) =>
@@ -17,29 +22,40 @@ const readFileAsDataUrl = (file: File) =>
 
 export function MomentComposer({ currentUser, onPublish }: MomentComposerProps) {
   const [content, setContent] = useState("");
-  const [images, setImages] = useState<string[]>([]);
+  const [images, setImages] = useState<SelectedImage[]>([]);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [isPublishing, setIsPublishing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const canPublish = content.trim().length > 0 || images.length > 0;
 
   const handleImagesChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []).slice(0, 9 - images.length);
-    const dataUrls = await Promise.all(files.map(readFileAsDataUrl));
-    setImages((current) => [...current, ...dataUrls].slice(0, 9));
+    const selectedImages = await Promise.all(
+      files.map(async (file) => ({
+        file,
+        previewUrl: await readFileAsDataUrl(file)
+      }))
+    );
+    setImages((current) => [...current, ...selectedImages].slice(0, 9));
     event.target.value = "";
   };
 
-  const handleSubmit = (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!canPublish) {
+    if (!canPublish || isPublishing) {
       return;
     }
 
-    onPublish(content, images);
-    setContent("");
-    setImages([]);
-    setIsExpanded(false);
+    setIsPublishing(true);
+    try {
+      await onPublish(content, images.map((image) => image.file));
+      setContent("");
+      setImages([]);
+      setIsExpanded(false);
+    } finally {
+      setIsPublishing(false);
+    }
   };
 
   return (
@@ -74,8 +90,8 @@ export function MomentComposer({ currentUser, onPublish }: MomentComposerProps) 
         {images.length > 0 ? (
           <div className="composer-preview" aria-label="图片预览">
             {images.map((image, index) => (
-              <figure key={image}>
-                <img src={image} alt={`预览图片 ${index + 1}`} />
+              <figure key={`${image.file.name}-${image.previewUrl}`}>
+                <img src={image.previewUrl} alt={`预览图片 ${index + 1}`} />
                 <button
                   type="button"
                   aria-label={`移除图片 ${index + 1}`}
@@ -100,8 +116,8 @@ export function MomentComposer({ currentUser, onPublish }: MomentComposerProps) 
             >
               取消
             </button>
-            <button className="publish-button" type="submit" disabled={!canPublish}>
-              发布
+            <button className="publish-button" type="submit" disabled={!canPublish || isPublishing}>
+              {isPublishing ? "发布中" : "发布"}
             </button>
           </div>
         ) : null}

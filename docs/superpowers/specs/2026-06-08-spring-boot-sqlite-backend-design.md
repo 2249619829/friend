@@ -10,7 +10,7 @@ The project becomes a simple full-stack learning app:
 
 - React/Vite remains at the repository root.
 - Spring Boot lives in `backend/`.
-- The frontend calls `/api/**`; Vite proxies those requests to Spring Boot on `http://127.0.0.1:8080`.
+- The frontend calls `/api/**`; Vite proxies those requests to Spring Boot on `http://127.0.0.1:8082`.
 - Spring Boot serves uploaded files from `/uploads/**`.
 - SQLite data is stored in `backend/data/moments.db`.
 - Uploaded images are stored in `backend/uploads/`.

@@ -283,6 +283,16 @@ button {
   background: #ffffff;
 }
 
+.load-error {
+  margin: 0;
+  padding: 12px 28px;
+  border-bottom: 1px solid #edf0f3;
+  color: #b42318;
+  background: #fff4f2;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
 .moment-card {
   display: flex;
   gap: 12px;

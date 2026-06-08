@@ -1,137 +1,55 @@
-import { seedMoments } from "../data/demoData";
-import type { Moment, MomentComment, NewMomentInput, User } from "../types/moment";
+import type { Moment, NewMomentInput } from "../types/moment";
 
-// 浏览器 localStorage 里的 key。
-// 现在这个项目是纯前端版本，所以朋友圈数据会存在用户当前浏览器里。
-// 以后接后端时，可以把这个文件里的 localStorage 读写替换成 fetch API 请求。
-export const MOMENTS_STORAGE_KEY = "moments-react-demo:moments";
+// 这个文件是前端的数据访问层。
+// React 组件不直接写 fetch，而是调用这里的函数；这样以后接口路径或参数变化时，
+// 主要改这个文件即可，页面组件不用跟着到处改。
 
-// 创建一个简单的前端临时 id。
-// Date.now() 保证大致按时间唯一，Math.random() 降低同一毫秒内重复的概率。
-// 真实后端版本里，id 通常由数据库或后端服务生成。
-const createId = (prefix: string) =>
-  `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+async function requestMoments(url: string, init?: RequestInit): Promise<Moment[]> {
+  const response = init ? await fetch(url, init) : await fetch(url);
 
-// 深拷贝初始种子数据，避免页面运行过程中直接修改 demoData.ts 里导出的原始对象。
-const cloneMoments = (moments: Moment[]) => structuredClone(moments);
-
-// 把完整朋友圈列表写入 localStorage，并把同一份数据返回给调用方。
-// 返回值的作用是让 App.tsx 可以直接 setMoments(save 后的新数组)。
-export function saveMoments(moments: Moment[]): Moment[] {
-  window.localStorage.setItem(MOMENTS_STORAGE_KEY, JSON.stringify(moments));
-  return moments;
-}
-
-// 读取朋友圈列表。
-// 优先读取浏览器 localStorage；如果没有数据，就使用 seedMoments 初始化一份演示数据。
-// 如果 localStorage 里的 JSON 损坏，先清掉坏数据，再重新写入演示数据。
-export function loadMoments(): Moment[] {
-  const stored = window.localStorage.getItem(MOMENTS_STORAGE_KEY);
-
-  if (stored) {
-    try {
-      return JSON.parse(stored) as Moment[];
-    } catch {
-      window.localStorage.removeItem(MOMENTS_STORAGE_KEY);
-    }
+  if (!response.ok) {
+    throw new Error(`Moments API failed: ${response.status}`);
   }
 
-  return saveMoments(cloneMoments(seedMoments));
+  return response.json() as Promise<Moment[]>;
 }
 
-// 发布一条新朋友圈。
-// 注意这里不直接修改传入的 moments，而是创建一个新数组 [新动态, ...旧动态]。
-// React 更推荐这种不可变更新方式，因为它能让状态变化更清晰，也更容易触发页面重新渲染。
-export function createMoment(moments: Moment[], input: NewMomentInput): Moment[] {
-  const nextMoment: Moment = {
-    id: createId("moment"),
-    author: input.author,
-    content: input.content.trim(),
-    // 最多保留 9 张图，对应朋友圈九宫格。
-    images: input.images.slice(0, 9),
-    createdAt: new Date().toISOString(),
-    likes: [],
-    comments: []
-  };
-
-  return saveMoments([nextMoment, ...moments]);
+// 从 Spring Boot 后端读取朋友圈列表。
+export function loadMoments(): Promise<Moment[]> {
+  return requestMoments("/api/moments");
 }
 
-// 点赞或取消点赞。
-// 如果当前用户已经在 likes 里，就移除；如果不在，就追加进去。
-// 这里用用户名数组展示点赞列表，是为了学习版简单直观；真实项目里更常保存 userId。
-export function toggleLike(moments: Moment[], postId: string, user: User): Moment[] {
-  const updated = moments.map((moment) => {
-    if (moment.id !== postId) {
-      return moment;
-    }
+// 发布朋友圈。
+// 图片使用 multipart/form-data 上传：content 是普通字段，images 是多个文件字段。
+// 注意这里不要手动设置 Content-Type；浏览器会自动带上 multipart boundary。
+export function createMoment(input: NewMomentInput): Promise<Moment[]> {
+  const formData = new FormData();
+  formData.append("content", input.content);
+  input.images.slice(0, 9).forEach((image) => formData.append("images", image));
 
-    const hasLiked = moment.likes.includes(user.name);
-    return {
-      ...moment,
-      likes: hasLiked
-        ? moment.likes.filter((name) => name !== user.name)
-        : [...moment.likes, user.name]
-    };
+  return requestMoments("/api/moments", {
+    method: "POST",
+    body: formData
   });
-
-  return saveMoments(updated);
 }
 
-// 给某条朋友圈添加评论。
-// 空白评论不会写入；有效评论会追加到目标动态的 comments 数组末尾。
-export function addComment(
-  moments: Moment[],
-  postId: string,
-  user: User,
-  content: string
-): Moment[] {
-  const text = content.trim();
-  if (!text) {
-    return moments;
-  }
-
-  const comment: MomentComment = {
-    id: createId("comment"),
-    author: user.name,
-    authorId: user.id,
-    content: text,
-    createdAt: new Date().toISOString()
-  };
-
-  const updated = moments.map((moment) =>
-    moment.id === postId
-      ? {
-          ...moment,
-          comments: [...moment.comments, comment]
-        }
-      : moment
-  );
-
-  return saveMoments(updated);
+// 点赞/取消赞由后端判断当前用户是否已经点过赞。
+export function toggleLike(postId: string): Promise<Moment[]> {
+  return requestMoments(`/api/moments/${postId}/like`, { method: "POST" });
 }
 
-// 删除评论。
-// 只有当前用户自己发的评论才会被删除：
-// - comment.id 要匹配
-// - comment.authorId 也要等于当前用户 id
-// 这样可以避免用户删除别人发的评论。
-export function removeComment(
-  moments: Moment[],
-  postId: string,
-  commentId: string,
-  user: User
-): Moment[] {
-  const updated = moments.map((moment) =>
-    moment.id === postId
-      ? {
-          ...moment,
-          comments: moment.comments.filter(
-            (comment) => comment.id !== commentId || comment.authorId !== user.id
-          )
-        }
-      : moment
-  );
+// 添加评论。后端会校验空评论，并写入当前演示用户。
+export function addComment(postId: string, content: string): Promise<Moment[]> {
+  return requestMoments(`/api/moments/${postId}/comments`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ content })
+  });
+}
 
-  return saveMoments(updated);
+// 删除评论。后端只会删除当前演示用户自己的评论。
+export function removeComment(postId: string, commentId: string): Promise<Moment[]> {
+  return requestMoments(`/api/moments/${postId}/comments/${commentId}`, {
+    method: "DELETE"
+  });
 }

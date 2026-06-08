@@ -23,7 +23,6 @@ export type Moment = {
 };
 
 export type NewMomentInput = {
-  author: User;
   content: string;
-  images: string[];
+  images: File[];
 };

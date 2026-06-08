@@ -4,7 +4,7 @@
 
 **Goal:** Add a Spring Boot backend using SQLite and local image uploads, then connect the existing React Moments frontend to its REST API.
 
-**Architecture:** Create `backend/` as a Maven Spring Boot app with controller, service, repository, DTO, and file-storage layers. Keep uploaded files in `backend/uploads/`, SQLite data in `backend/data/moments.db`, and use Vite proxying so the frontend calls `/api/**`.
+**Architecture:** Create `backend/` as a Maven Spring Boot app with controller, service, repository, DTO, and file-storage layers. Keep uploaded files in `backend/uploads/`, SQLite data in `backend/data/moments.db`, and use Vite proxying so the frontend calls `/api/**` through Spring Boot on `127.0.0.1:8082`.
 
 **Tech Stack:** Spring Boot, Maven, Java 17+, Spring Web, Spring JDBC, SQLite JDBC, React, TypeScript, Vite, Vitest.
 
