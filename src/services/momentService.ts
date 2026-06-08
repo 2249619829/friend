@@ -15,8 +15,22 @@ async function requestMoments(url: string, init?: RequestInit): Promise<Moment[]
 }
 
 // 从 Spring Boot 后端读取朋友圈列表。
-export function loadMoments(): Promise<Moment[]> {
-  return requestMoments("/api/moments");
+export function loadMoments(options?: { cursor?: string; limit?: number }): Promise<Moment[]> {
+  const params = new URLSearchParams();
+  if (options?.cursor) {
+    params.set("cursor", options.cursor);
+  }
+  if (options?.limit) {
+    params.set("limit", String(options.limit));
+  }
+
+  const query = params.toString();
+  return requestMoments(query ? `/api/moments?${query}` : "/api/moments");
+}
+
+// 读取某个用户自己的朋友圈相册。
+export function loadAlbum(userId: string): Promise<Moment[]> {
+  return requestMoments(`/api/users/${userId}/album`);
 }
 
 // 发布朋友圈。
@@ -25,12 +39,18 @@ export function loadMoments(): Promise<Moment[]> {
 export function createMoment(input: NewMomentInput): Promise<Moment[]> {
   const formData = new FormData();
   formData.append("content", input.content);
+  formData.append("visibility", input.visibility ?? "FRIENDS");
   input.images.slice(0, 9).forEach((image) => formData.append("images", image));
 
   return requestMoments("/api/moments", {
     method: "POST",
     body: formData
   });
+}
+
+// 删除当前演示用户自己的朋友圈动态。
+export function removeMoment(postId: string): Promise<Moment[]> {
+  return requestMoments(`/api/moments/${postId}`, { method: "DELETE" });
 }
 
 // 点赞/取消赞由后端判断当前用户是否已经点过赞。

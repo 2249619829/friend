@@ -7,6 +7,8 @@ import com.example.moments.model.DemoUser;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 
@@ -19,30 +21,67 @@ public class MomentRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    public List<MomentResponse> findAll() {
+    public List<MomentResponse> findTimeline(String userId, String cursor, int limit) {
         return jdbcTemplate.query(
-                "SELECT id, author_id, author_name, author_avatar, content, created_at FROM moments ORDER BY created_at DESC",
-                (rs, rowNum) -> {
-                    String momentId = rs.getString("id");
-                    return new MomentResponse(
-                            momentId,
-                            new UserResponse(
-                                    rs.getString("author_id"),
-                                    rs.getString("author_name"),
-                                    rs.getString("author_avatar")
-                            ),
-                            rs.getString("content"),
-                            findImages(momentId),
-                            rs.getString("created_at"),
-                            findLikes(momentId),
-                            findComments(momentId)
-                    );
-                }
+                """
+                        SELECT m.id, m.author_id, m.author_name, m.author_avatar, m.content, m.created_at
+                        FROM moment_feeds f
+                        JOIN moments m ON m.id = f.moment_id
+                        WHERE f.user_id = ? AND (? IS NULL OR f.created_at < ?)
+                        ORDER BY f.created_at DESC
+                        LIMIT ?
+                        """,
+                (rs, rowNum) -> mapMoment(rs),
+                userId,
+                cursor,
+                cursor,
+                limit
+        );
+    }
+
+    public List<MomentResponse> findTimeline(String userId) {
+        return findTimeline(userId, null, 50);
+    }
+
+    public List<MomentResponse> findTimelineForUser(String userId) {
+        return jdbcTemplate.query(
+                """
+                        SELECT m.id, m.author_id, m.author_name, m.author_avatar, m.content, m.created_at
+                        FROM moment_feeds f
+                        JOIN moments m ON m.id = f.moment_id
+                        WHERE f.user_id = ?
+                        ORDER BY f.created_at DESC
+                        """,
+                (rs, rowNum) -> mapMoment(rs),
+                userId
+        );
+    }
+
+    public List<MomentResponse> findAlbum(String userId) {
+        return jdbcTemplate.query(
+                """
+                        SELECT m.id, m.author_id, m.author_name, m.author_avatar, m.content, m.created_at
+                        FROM moment_albums a
+                        JOIN moments m ON m.id = a.moment_id
+                        WHERE a.user_id = ?
+                        ORDER BY a.created_at DESC
+                        """,
+                (rs, rowNum) -> mapMoment(rs),
+                userId
         );
     }
 
     public int countMoments() {
         Integer count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM moments", Integer.class);
+        return count == null ? 0 : count;
+    }
+
+    public int countTimeline(String userId) {
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM moment_feeds WHERE user_id = ?",
+                Integer.class,
+                userId
+        );
         return count == null ? 0 : count;
     }
 
@@ -55,6 +94,32 @@ public class MomentRepository {
         return count != null && count > 0;
     }
 
+    public void insertUser(DemoUser user) {
+        jdbcTemplate.update(
+                "INSERT OR IGNORE INTO users (id, name, avatar) VALUES (?, ?, ?)",
+                user.id(),
+                user.name(),
+                user.avatar()
+        );
+    }
+
+    public void insertFriendRelation(String userId, String friendId, Instant createdAt) {
+        jdbcTemplate.update(
+                "INSERT OR IGNORE INTO friend_relations (user_id, friend_id, status, created_at) VALUES (?, ?, 'accepted', ?)",
+                userId,
+                friendId,
+                createdAt.toString()
+        );
+    }
+
+    public List<String> findAcceptedFriendIds(String userId) {
+        return jdbcTemplate.query(
+                "SELECT friend_id FROM friend_relations WHERE user_id = ? AND status = 'accepted' ORDER BY created_at ASC",
+                (rs, rowNum) -> rs.getString("friend_id"),
+                userId
+        );
+    }
+
     public void insertMoment(String id, DemoUser author, String content, Instant createdAt) {
         jdbcTemplate.update(
                 "INSERT INTO moments (id, author_id, author_name, author_avatar, content, created_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -64,6 +129,55 @@ public class MomentRepository {
                 author.avatar(),
                 content,
                 createdAt.toString()
+        );
+    }
+
+    public void insertAlbumEntry(String userId, String momentId, Instant createdAt) {
+        jdbcTemplate.update(
+                "INSERT OR IGNORE INTO moment_albums (user_id, moment_id, created_at) VALUES (?, ?, ?)",
+                userId,
+                momentId,
+                createdAt.toString()
+        );
+    }
+
+    public void insertVisibility(String momentId, String visibilityType) {
+        jdbcTemplate.update(
+                "INSERT OR REPLACE INTO moment_visibility (moment_id, visibility_type) VALUES (?, ?)",
+                momentId,
+                visibilityType
+        );
+    }
+
+    public void insertFeedEntry(String userId, String momentId, String authorId, Instant createdAt) {
+        jdbcTemplate.update(
+                "INSERT OR IGNORE INTO moment_feeds (user_id, moment_id, author_id, created_at) VALUES (?, ?, ?, ?)",
+                userId,
+                momentId,
+                authorId,
+                createdAt.toString()
+        );
+    }
+
+    public void backfillIndexesForCurrentTimeline(String currentUserId) {
+        jdbcTemplate.update(
+                """
+                        INSERT OR IGNORE INTO moment_albums (user_id, moment_id, created_at)
+                        SELECT author_id, id, created_at FROM moments
+                        """
+        );
+        jdbcTemplate.update(
+                """
+                        INSERT OR IGNORE INTO moment_feeds (user_id, moment_id, author_id, created_at)
+                        SELECT ?, id, author_id, created_at FROM moments
+                        """,
+                currentUserId
+        );
+        jdbcTemplate.update(
+                """
+                        INSERT OR IGNORE INTO moment_visibility (moment_id, visibility_type)
+                        SELECT id, 'FRIENDS' FROM moments
+                        """
         );
     }
 
@@ -120,6 +234,49 @@ public class MomentRepository {
                 momentId,
                 commentId,
                 authorId
+        );
+    }
+
+    public void deleteOwnMoment(String momentId, String authorId) {
+        if (!isMomentAuthor(momentId, authorId)) {
+            return;
+        }
+        jdbcTemplate.update("DELETE FROM moment_feeds WHERE moment_id = ?", momentId);
+        jdbcTemplate.update("DELETE FROM moment_albums WHERE moment_id = ?", momentId);
+        jdbcTemplate.update("DELETE FROM moment_visibility WHERE moment_id = ?", momentId);
+        jdbcTemplate.update("DELETE FROM moment_likes WHERE moment_id = ?", momentId);
+        jdbcTemplate.update("DELETE FROM moment_comments WHERE moment_id = ?", momentId);
+        jdbcTemplate.update("DELETE FROM moment_images WHERE moment_id = ?", momentId);
+        jdbcTemplate.update(
+                "DELETE FROM moments WHERE id = ?",
+                momentId
+        );
+    }
+
+    private boolean isMomentAuthor(String momentId, String authorId) {
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM moments WHERE id = ? AND author_id = ?",
+                Integer.class,
+                momentId,
+                authorId
+        );
+        return count != null && count > 0;
+    }
+
+    private MomentResponse mapMoment(ResultSet rs) throws SQLException {
+        String momentId = rs.getString("id");
+        return new MomentResponse(
+                momentId,
+                new UserResponse(
+                        rs.getString("author_id"),
+                        rs.getString("author_name"),
+                        rs.getString("author_avatar")
+                ),
+                rs.getString("content"),
+                findImages(momentId),
+                rs.getString("created_at"),
+                findLikes(momentId),
+                findComments(momentId)
         );
     }
 

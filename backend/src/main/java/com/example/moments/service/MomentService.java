@@ -29,11 +29,24 @@ public class MomentService {
     }
 
     public List<MomentResponse> listMoments() {
-        return momentRepository.findAll();
+        return listMoments(null, 50);
+    }
+
+    public List<MomentResponse> listMoments(String cursor, Integer limit) {
+        int safeLimit = limit == null ? 50 : Math.max(1, Math.min(limit, 50));
+        return momentRepository.findTimeline(CURRENT_USER.id(), cursor, safeLimit);
+    }
+
+    public List<MomentResponse> listAlbum(String userId) {
+        return momentRepository.findAlbum(userId);
+    }
+
+    public List<MomentResponse> listTimeline(String userId) {
+        return momentRepository.findTimelineForUser(userId);
     }
 
     @Transactional
-    public List<MomentResponse> createMoment(String content, List<MultipartFile> images) {
+    public List<MomentResponse> createMoment(String content, List<MultipartFile> images, String visibility) {
         String text = content == null ? "" : content.trim();
         List<MultipartFile> safeImages = images == null ? List.of() : images.stream()
                 .filter(file -> file != null && !file.isEmpty())
@@ -45,12 +58,30 @@ public class MomentService {
         }
 
         String momentId = createId("moment");
-        momentRepository.insertMoment(momentId, CURRENT_USER, text, Instant.now());
+        Instant createdAt = Instant.now();
+        String visibilityType = normalizeVisibility(visibility);
+        momentRepository.insertMoment(momentId, CURRENT_USER, text, createdAt);
 
         for (int i = 0; i < safeImages.size(); i++) {
             momentRepository.insertImage(momentId, fileStorageService.store(safeImages.get(i)), i);
         }
 
+        momentRepository.insertVisibility(momentId, visibilityType);
+        momentRepository.insertAlbumEntry(CURRENT_USER.id(), momentId, createdAt);
+        momentRepository.insertFeedEntry(CURRENT_USER.id(), momentId, CURRENT_USER.id(), createdAt);
+        if ("FRIENDS".equals(visibilityType)) {
+            for (String friendId : momentRepository.findAcceptedFriendIds(CURRENT_USER.id())) {
+                momentRepository.insertFeedEntry(friendId, momentId, CURRENT_USER.id(), createdAt);
+            }
+        }
+
+        return listMoments();
+    }
+
+    @Transactional
+    public List<MomentResponse> deleteMoment(String momentId) {
+        assertMomentExists(momentId);
+        momentRepository.deleteOwnMoment(momentId, CURRENT_USER.id());
         return listMoments();
     }
 
@@ -88,6 +119,16 @@ public class MomentService {
         if (!momentRepository.existsMoment(momentId)) {
             throw new MomentNotFoundException(momentId);
         }
+    }
+
+    private String normalizeVisibility(String visibility) {
+        if (visibility == null || visibility.isBlank() || "FRIENDS".equalsIgnoreCase(visibility)) {
+            return "FRIENDS";
+        }
+        if ("PRIVATE".equalsIgnoreCase(visibility)) {
+            return "PRIVATE";
+        }
+        throw new IllegalArgumentException("不支持的可见范围");
     }
 
     private String createId(String prefix) {

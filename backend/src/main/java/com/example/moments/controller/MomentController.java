@@ -29,16 +29,35 @@ public class MomentController {
     }
 
     @GetMapping("/api/moments")
-    public List<MomentResponse> listMoments() {
-        return momentService.listMoments();
+    public List<MomentResponse> listMoments(
+            @RequestParam(value = "cursor", required = false) String cursor,
+            @RequestParam(value = "limit", required = false) Integer limit
+    ) {
+        return momentService.listMoments(cursor, limit);
+    }
+
+    @GetMapping("/api/users/{userId}/album")
+    public List<MomentResponse> listAlbum(@PathVariable String userId) {
+        return momentService.listAlbum(userId);
+    }
+
+    @GetMapping("/api/users/{userId}/timeline")
+    public List<MomentResponse> listTimeline(@PathVariable String userId) {
+        return momentService.listTimeline(userId);
     }
 
     @PostMapping("/api/moments")
     public List<MomentResponse> createMoment(
             @RequestParam(value = "content", required = false) String content,
-            @RequestParam(value = "images", required = false) List<MultipartFile> images
+            @RequestParam(value = "images", required = false) List<MultipartFile> images,
+            @RequestParam(value = "visibility", required = false) String visibility
     ) {
-        return momentService.createMoment(content, images);
+        return momentService.createMoment(content, images, visibility);
+    }
+
+    @DeleteMapping("/api/moments/{momentId}")
+    public List<MomentResponse> deleteMoment(@PathVariable String momentId) {
+        return momentService.deleteMoment(momentId);
     }
 
     @PostMapping("/api/moments/{momentId}/like")
