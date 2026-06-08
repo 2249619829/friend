@@ -68,6 +68,7 @@ describe("App", () => {
     render(<App />);
 
     await user.type(await screen.findByPlaceholderText("分享此刻..."), "今天开始学 React 朋友圈");
+    await user.selectOptions(screen.getByLabelText("可见范围"), "PRIVATE");
     await user.click(screen.getByRole("button", { name: "发布" }));
 
     await waitFor(() => {
@@ -120,5 +121,51 @@ describe("App", () => {
     await user.click(within(firstPost).getByRole("button", { name: "发送评论" }));
 
     expect(within(firstPost).getByText(/这个页面我会写了/)).toBeInTheDocument();
+  });
+
+  it("deletes the current user's own moment from the action popover", async () => {
+    const user = userEvent.setup();
+    const ownMoment: Moment = {
+      ...seedMoments[0],
+      id: "moment-own",
+      author: { id: "user-current", name: "小雨晴", avatar: "/uploads/current.png" },
+      content: "我自己发的动态"
+    };
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(await okJson([ownMoment, ...seedMoments]))
+      .mockResolvedValueOnce(await okJson(seedMoments));
+    render(<App />);
+
+    const firstPost = (await screen.findAllByRole("article"))[0];
+    await user.click(within(firstPost).getByRole("button", { name: "更多操作" }));
+    await user.click(screen.getByRole("button", { name: "删除" }));
+
+    await waitFor(() => {
+      expect(screen.queryByText("我自己发的动态")).not.toBeInTheDocument();
+    });
+  });
+
+  it("opens another user's album from their avatar and returns to the timeline", async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(await okJson(seedMoments))
+      .mockResolvedValueOnce(await okJson([seedMoments[0]]))
+      .mockResolvedValueOnce(await okJson(seedMoments));
+    render(<App />);
+
+    const firstPost = (await screen.findAllByRole("article"))[0];
+    await user.click(within(firstPost).getByRole("button", { name: "查看林小鹿的朋友圈" }));
+
+    await waitFor(() => {
+      expect(screen.getByAltText("林小鹿头像")).toBeInTheDocument();
+      expect(screen.queryByText(/今日咖啡打卡/)).not.toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "返回朋友圈" }));
+
+    await waitFor(() => {
+      expect(screen.getByAltText("小雨晴头像")).toBeInTheDocument();
+      expect(screen.getByText(/今日咖啡打卡/)).toBeInTheDocument();
+    });
   });
 });

@@ -166,6 +166,21 @@ button {
   flex: 0 0 auto;
 }
 
+.avatar-button {
+  width: 48px;
+  height: 48px;
+  border: 0;
+  padding: 0;
+  border-radius: 6px;
+  background: transparent;
+  flex: 0 0 auto;
+}
+
+.avatar-button:focus-visible {
+  outline: 3px solid rgba(73, 107, 155, 0.28);
+  outline-offset: 2px;
+}
+
 .composer-body {
   flex: 1;
   min-width: 0;
@@ -246,9 +261,30 @@ button {
 
 .composer-actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 10px;
+}
+
+.visibility-control {
+  margin-right: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #606773;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.visibility-control select {
+  height: 34px;
+  border: 1px solid #dde3ea;
+  border-radius: 5px;
+  background: #ffffff;
+  color: #303844;
+  padding: 0 8px;
+  outline: 0;
 }
 
 .ghost-button,
@@ -348,8 +384,7 @@ button {
   top: 30px;
   right: 0;
   z-index: 4;
-  height: 74px;
-  min-width: 116px;
+  min-width: 124px;
   border-radius: 8px;
   background: rgba(31, 32, 34, 0.96);
   color: #ffffff;

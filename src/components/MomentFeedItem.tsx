@@ -1,4 +1,4 @@
-import { Heart, MessageCircle, MoreHorizontal } from "lucide-react";
+import { Heart, MessageCircle, MoreHorizontal, Trash2 } from "lucide-react";
 import { FormEvent, useState } from "react";
 import type { Moment, User } from "../types/moment";
 import { formatMomentTime } from "../utils/time";
@@ -10,6 +10,8 @@ type MomentFeedItemProps = {
   currentUser: User;
   onToggleLike: (postId: string) => void;
   onAddComment: (postId: string, content: string) => void;
+  onOpenProfile: (user: User) => void;
+  onRemoveMoment: (postId: string) => void;
   onRemoveComment: (postId: string, commentId: string) => void;
 };
 
@@ -17,6 +19,8 @@ export function MomentFeedItem({
   currentUser,
   moment,
   onAddComment,
+  onOpenProfile,
+  onRemoveMoment,
   onRemoveComment,
   onToggleLike
 }: MomentFeedItemProps) {
@@ -24,6 +28,7 @@ export function MomentFeedItem({
   const [isCommenting, setIsCommenting] = useState(false);
   const [comment, setComment] = useState("");
   const hasLiked = moment.likes.includes(currentUser.name);
+  const canDeleteMoment = moment.author.id === currentUser.id;
 
   const handleCommentSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -37,7 +42,14 @@ export function MomentFeedItem({
 
   return (
     <article className="moment-card">
-      <img className="moment-avatar" src={moment.author.avatar} alt="" />
+      <button
+        className="avatar-button"
+        type="button"
+        aria-label={`查看${moment.author.name}的朋友圈`}
+        onClick={() => onOpenProfile(moment.author)}
+      >
+        <img className="moment-avatar" src={moment.author.avatar} alt="" />
+      </button>
       <div className="moment-content">
         <div className="moment-header">
           <strong>{moment.author.name}</strong>
@@ -73,6 +85,21 @@ export function MomentFeedItem({
                   <MessageCircle size={18} />
                   评论
                 </button>
+                {canDeleteMoment ? (
+                  <>
+                    <span aria-hidden="true" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onRemoveMoment(moment.id);
+                        setIsActionOpen(false);
+                      }}
+                    >
+                      <Trash2 size={18} />
+                      删除
+                    </button>
+                  </>
+                ) : null}
               </div>
             ) : null}
           </div>

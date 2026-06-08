@@ -3,7 +3,9 @@ import type { Moment } from "../types/moment";
 import {
   addComment,
   createMoment,
+  loadAlbum,
   loadMoments,
+  removeMoment,
   removeComment,
   toggleLike
 } from "../services/momentService";
@@ -45,12 +47,25 @@ describe("momentService API client", () => {
     expect(fetch).toHaveBeenCalledWith("/api/moments");
   });
 
+  it("loads moments with cursor pagination params", async () => {
+    await expect(loadMoments({ cursor: "2026-06-08T02:29:45Z", limit: 20 })).resolves.toEqual(moments);
+
+    expect(fetch).toHaveBeenCalledWith("/api/moments?cursor=2026-06-08T02%3A29%3A45Z&limit=20");
+  });
+
+  it("loads a user's album from the backend API", async () => {
+    await expect(loadAlbum("user-lin")).resolves.toEqual(moments);
+
+    expect(fetch).toHaveBeenCalledWith("/api/users/user-lin/album");
+  });
+
   it("creates a moment with multipart form data", async () => {
     const file = new File(["hello"], "hello.png", { type: "image/png" });
 
     await createMoment({
       content: "Spring Boot 发朋友圈",
-      images: [file]
+      images: [file],
+      visibility: "PRIVATE"
     });
 
     expect(fetch).toHaveBeenCalledWith(
@@ -64,6 +79,7 @@ describe("momentService API client", () => {
     const request = vi.mocked(fetch).mock.calls[0][1]!;
     const body = request.body as FormData;
     expect(body.get("content")).toBe("Spring Boot 发朋友圈");
+    expect(body.get("visibility")).toBe("PRIVATE");
     expect(body.getAll("images")).toEqual([file]);
   });
 
@@ -89,5 +105,11 @@ describe("momentService API client", () => {
     expect(fetch).toHaveBeenNthCalledWith(2, "/api/moments/moment-1/comments/comment-1", {
       method: "DELETE"
     });
+  });
+
+  it("removes a moment through the backend API", async () => {
+    await removeMoment("moment-1");
+
+    expect(fetch).toHaveBeenCalledWith("/api/moments/moment-1", { method: "DELETE" });
   });
 });

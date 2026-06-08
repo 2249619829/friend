@@ -1,10 +1,10 @@
 import { ImagePlus, X } from "lucide-react";
 import { ChangeEvent, FormEvent, useRef, useState } from "react";
-import type { User } from "../types/moment";
+import type { NewMomentInput, User } from "../types/moment";
 
 type MomentComposerProps = {
   currentUser: User;
-  onPublish: (content: string, images: File[]) => Promise<void>;
+  onPublish: (input: NewMomentInput) => Promise<void>;
 };
 
 type SelectedImage = {
@@ -23,6 +23,7 @@ const readFileAsDataUrl = (file: File) =>
 export function MomentComposer({ currentUser, onPublish }: MomentComposerProps) {
   const [content, setContent] = useState("");
   const [images, setImages] = useState<SelectedImage[]>([]);
+  const [visibility, setVisibility] = useState<NewMomentInput["visibility"]>("FRIENDS");
   const [isExpanded, setIsExpanded] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -49,9 +50,10 @@ export function MomentComposer({ currentUser, onPublish }: MomentComposerProps) 
 
     setIsPublishing(true);
     try {
-      await onPublish(content, images.map((image) => image.file));
+      await onPublish({ content, images: images.map((image) => image.file), visibility });
       setContent("");
       setImages([]);
+      setVisibility("FRIENDS");
       setIsExpanded(false);
     } finally {
       setIsPublishing(false);
@@ -105,12 +107,23 @@ export function MomentComposer({ currentUser, onPublish }: MomentComposerProps) 
         ) : null}
         {isExpanded ? (
           <div className="composer-actions">
+            <label className="visibility-control">
+              <span>可见范围</span>
+              <select
+                value={visibility}
+                onChange={(event) => setVisibility(event.target.value as NewMomentInput["visibility"])}
+              >
+                <option value="FRIENDS">好友可见</option>
+                <option value="PRIVATE">仅自己可见</option>
+              </select>
+            </label>
             <button
               type="button"
               className="ghost-button"
               onClick={() => {
                 setContent("");
                 setImages([]);
+                setVisibility("FRIENDS");
                 setIsExpanded(false);
               }}
             >

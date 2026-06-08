@@ -25,4 +25,5 @@ export type Moment = {
 export type NewMomentInput = {
   content: string;
   images: File[];
+  visibility?: "FRIENDS" | "PRIVATE";
 };

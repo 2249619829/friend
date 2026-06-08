@@ -4,14 +4,21 @@ import type { User } from "../types/moment";
 
 type ProfileCoverProps = {
   user: User;
+  canGoBack?: boolean;
+  onBack?: () => void;
 };
 
-export function ProfileCover({ user }: ProfileCoverProps) {
+export function ProfileCover({ canGoBack = false, onBack, user }: ProfileCoverProps) {
   return (
     <header className="profile-cover">
       <img className="cover-image" src={coverImage} alt="" />
       <div className="cover-topbar">
-        <button className="icon-button cover-icon" type="button" aria-label="返回">
+        <button
+          className="icon-button cover-icon"
+          type="button"
+          aria-label={canGoBack ? "返回朋友圈" : "返回"}
+          onClick={onBack}
+        >
           <ChevronLeft size={28} strokeWidth={2.2} />
         </button>
         <h1>朋友圈</h1>

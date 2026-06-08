@@ -6,16 +6,23 @@ import { demoUsers } from "./data/demoData";
 import {
   addComment,
   createMoment,
+  loadAlbum,
   loadMoments,
+  removeMoment,
   removeComment,
   toggleLike
 } from "./services/momentService";
-import type { Moment } from "./types/moment";
+import type { Moment, NewMomentInput, User } from "./types/moment";
+
+type ViewState =
+  | { type: "timeline"; user: User }
+  | { type: "album"; user: User };
 
 export default function App() {
   const [moments, setMoments] = useState<Moment[]>([]);
   const [error, setError] = useState("");
   const currentUser = demoUsers.current;
+  const [view, setView] = useState<ViewState>({ type: "timeline", user: currentUser });
 
   useEffect(() => {
     let isMounted = true;
@@ -37,27 +44,72 @@ export default function App() {
     };
   }, []);
 
-  const handlePublish = async (content: string, images: File[]) => {
-    setMoments(await createMoment({ content, images }));
+  const refreshView = async (nextView = view) => {
+    if (nextView.type === "album") {
+      setMoments(await loadAlbum(nextView.user.id));
+      return;
+    }
+    setMoments(await loadMoments());
+  };
+
+  const openAlbum = async (user: User) => {
+    const nextView: ViewState = { type: "album", user };
+    setView(nextView);
+    setMoments(await loadAlbum(user.id));
+  };
+
+  const returnToTimeline = async () => {
+    const nextView: ViewState = { type: "timeline", user: currentUser };
+    setView(nextView);
+    setMoments(await loadMoments());
+  };
+
+  const handlePublish = async (input: NewMomentInput) => {
+    setView({ type: "timeline", user: currentUser });
+    setMoments(await createMoment(input));
   };
 
   const handleToggleLike = async (postId: string) => {
-    setMoments(await toggleLike(postId));
+    const nextMoments = await toggleLike(postId);
+    if (view.type === "album") {
+      await refreshView();
+      return;
+    }
+    setMoments(nextMoments);
   };
 
   const handleAddComment = async (postId: string, content: string) => {
-    setMoments(await addComment(postId, content));
+    const nextMoments = await addComment(postId, content);
+    if (view.type === "album") {
+      await refreshView();
+      return;
+    }
+    setMoments(nextMoments);
   };
 
   const handleRemoveComment = async (postId: string, commentId: string) => {
-    setMoments(await removeComment(postId, commentId));
+    const nextMoments = await removeComment(postId, commentId);
+    if (view.type === "album") {
+      await refreshView();
+      return;
+    }
+    setMoments(nextMoments);
+  };
+
+  const handleRemoveMoment = async (postId: string) => {
+    const nextMoments = await removeMoment(postId);
+    if (view.type === "album") {
+      await refreshView();
+      return;
+    }
+    setMoments(nextMoments);
   };
 
   return (
     <main className="app-shell">
       <section className="phone-frame" aria-label="朋友圈页面">
-        <ProfileCover user={currentUser} />
-        <MomentComposer currentUser={currentUser} onPublish={handlePublish} />
+        <ProfileCover user={view.user} canGoBack={view.type === "album"} onBack={returnToTimeline} />
+        {view.type === "timeline" ? <MomentComposer currentUser={currentUser} onPublish={handlePublish} /> : null}
         {error ? <p className="load-error">{error}</p> : null}
         <section className="feed" aria-label="朋友圈动态">
           {moments.map((moment) => (
@@ -66,7 +118,9 @@ export default function App() {
               moment={moment}
               currentUser={currentUser}
               onAddComment={handleAddComment}
+              onOpenProfile={openAlbum}
               onRemoveComment={handleRemoveComment}
+              onRemoveMoment={handleRemoveMoment}
               onToggleLike={handleToggleLike}
             />
           ))}
